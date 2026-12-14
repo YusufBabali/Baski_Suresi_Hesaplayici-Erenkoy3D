@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Baskı Süresi">
-<meta name="theme-color" content="#ecf1ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0d1210" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 
@@ -17,29 +17,33 @@
 <style>
 /* Layout: phone = one column (machine, result, model, settings). Wide screens = model on the left, result and settings on the right. */
 :root{
-  --bg:#ecf1ee; --surface:#ffffff; --surface-2:#f4f7f5; --ink:#13201a; --muted:#5a6962; --line:#dbe3de;
-  --accent:#0a7d50; --accent-soft:#e1f2e8; --accent-ink:#ffffff; --warn:#9a5200; --warn-bg:#fff1d9; --danger:#b3261e;
-  --seg2:#5aa98a; --seg3:#9fcdb9; --seg4:#c9a35a; --seg5:#b9c3be;
-  --stage:#f2f6f3; --shadow:0 1px 2px rgba(19,32,26,.05), 0 8px 28px rgba(19,32,26,.07);
+  --bg:#f3f4f6; --surface:#ffffff; --surface-2:#f5f6f8; --ink:#16181d; --muted:#5f6672; --line:#dfe2e7;
+  --accent:#2563eb; --accent-ink:#ffffff; --warn:#9a5200; --warn-bg:#fff1d9; --danger:#c0262d;
+  --stage:#eef0f3; --shadow:0 1px 2px rgba(16,24,40,.05), 0 8px 28px rgba(16,24,40,.07);
   --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
+:root[data-accent="orange"]{--accent:#d9480f}
+:root[data-accent="purple"]{--accent:#7048e8}
+:root[data-accent="green"]{--accent:#0a7d50}
+:root[data-accent="graphite"]{--accent:#3b414b}
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0d1210; --surface:#151c19; --surface-2:#1b2420; --ink:#e4ede8; --muted:#8e9e96; --line:#24302b;
-    --accent:#45c48d; --accent-soft:#15322a; --accent-ink:#06120c; --warn:#f0b35a; --warn-bg:#30240e; --danger:#ff8a80;
-    --seg2:#2f8f68; --seg3:#1f5f47; --seg4:#b58a3c; --seg5:#46524c;
-    --stage:#101714; --shadow:none;
-    color-scheme:dark;
+  :root{
+    --bg:#0f1115; --surface:#171a20; --surface-2:#1e222a; --ink:#e7e9ee; --muted:#9aa1ad; --line:#2a2f38;
+    --accent:#5b8cff; --accent-ink:#0b0d12; --warn:#f0b35a; --warn-bg:#30240e; --danger:#ff8a80;
+    --stage:#12151a; --shadow:none; color-scheme:dark;
   }
+  :root[data-accent="orange"]{--accent:#ff8a3d}
+  :root[data-accent="purple"]{--accent:#a48bff}
+  :root[data-accent="green"]{--accent:#45c48d}
+  :root[data-accent="graphite"]{--accent:#c9ced6}
 }
-:root[data-theme="dark"]{
-  --bg:#0d1210; --surface:#151c19; --surface-2:#1b2420; --ink:#e4ede8; --muted:#8e9e96; --line:#24302b;
-  --accent:#45c48d; --accent-soft:#15322a; --accent-ink:#06120c; --warn:#f0b35a; --warn-bg:#30240e; --danger:#ff8a80;
-  --seg2:#2f8f68; --seg3:#1f5f47; --seg4:#b58a3c; --seg5:#46524c;
-  --stage:#101714; --shadow:none;
-  color-scheme:dark;
+:root{
+  --accent-soft:color-mix(in srgb, var(--accent) 13%, var(--surface));
+  --seg2:color-mix(in srgb, var(--accent) 62%, var(--surface));
+  --seg3:color-mix(in srgb, var(--accent) 34%, var(--surface));
+  --seg4:#d4a24c; --seg5:color-mix(in srgb, var(--muted) 45%, var(--surface));
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -128,6 +132,9 @@ canvas{display:block;width:100%}
 #view:active{cursor:grabbing}
 .stage-seg{position:absolute;top:10px;left:10px;width:auto;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px)}
 .stage-seg button{min-height:34px;padding:4px 12px;font-size:13px}
+.swatches{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
+.swatches button{display:flex;align-items:center;justify-content:center;gap:6px}
+.swatches i{width:12px;height:12px;border-radius:50%;flex:none}
 .stage-flip{position:absolute;top:10px;right:10px;font:500 13px var(--body);min-height:34px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);color:var(--ink);cursor:pointer}
 .stage-flip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .stage-dims{position:absolute;left:12px;bottom:10px;right:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 0 6px var(--stage)}
@@ -136,7 +143,7 @@ canvas{display:block;width:100%}
 .stepper{display:grid;grid-template-columns:44px 1fr 44px;gap:10px;align-items:center}
 .stepper .btn{padding:0;font-size:22px;line-height:1}
 .slice-extra{display:flex;flex-direction:column;align-items:center;gap:6px}
-#layerView{max-width:440px;aspect-ratio:1/1;background:#161b19;border-radius:12px}
+#layerView{max-width:440px;aspect-ratio:1/1;background:#15171b;border-radius:12px}
 .parts{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
 .parts-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .partlist{display:flex;flex-wrap:wrap;gap:6px}
@@ -182,6 +189,7 @@ canvas{display:block;width:100%}
 }
 @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
 </style>
+<script>try{const a=localStorage.getItem("baski-tema");if(a&&a!=="blue")document.documentElement.dataset.accent=a;}catch(e){}</script>
 </head>
 <body>
 <main class="app">
@@ -403,6 +411,14 @@ canvas{display:block;width:100%}
           <input type="number" id="sPrice" min="0" step="10" value="" placeholder="700" inputmode="decimal"></div>
         <div class="field"><label for="sCorr">Elle düzeltme (%)</label>
           <input type="number" id="sCorr" min="50" max="200" step="1" value="100" inputmode="numeric"></div>
+        <div class="field wide"><span class="label" style="text-transform:none;letter-spacing:0;font-weight:400;font-size:13px">Renk teması</span>
+          <div class="seg swatches" id="accentSeg" role="group" aria-label="Renk teması">
+            <button type="button" data-a="blue" aria-pressed="true"><i style="background:#2563eb"></i>Mavi</button>
+            <button type="button" data-a="orange" aria-pressed="false"><i style="background:#d9480f"></i>Turuncu</button>
+            <button type="button" data-a="purple" aria-pressed="false"><i style="background:#7048e8"></i>Mor</button>
+            <button type="button" data-a="green" aria-pressed="false"><i style="background:#0a7d50"></i>Yeşil</button>
+            <button type="button" data-a="graphite" aria-pressed="false"><i style="background:#3b414b"></i>Gri</button>
+          </div></div>
         <label class="check wide"><input type="checkbox" id="sPrep" checked> <span id="prepLabel">Hazırlık süresini dahil et</span></label>
         <button class="btn wide" id="resetBtn" type="button">Ayarları sıfırla</button>
       </div>
@@ -1906,7 +1922,7 @@ const Scene = (() => {
         if (wp.z > clipZ) discard;
         vec3 n = normalize(cross(dFdx(vp), dFdy(vp)));
         float l = .4 + .6*abs(dot(n, normalize(vec3(.35,.45,.82))));
-        vec3 base = vec3(.22,.72,.52); float st = 0.;
+        vec3 base = vec3(.66,.7,.77); float st = 0.;
         if (kind == 1){ base = vec3(.17,.71,.66); st = 1.; }
         else if (mode == 1){ base = (nz > .7 || (nz < -.7 && wp.z < .05)) ? vec3(.29,.66,.91) : vec3(.95,.55,.16); st = 1.; }
         else if (useCol > .5){ base = vc*.86 + .14; if (selT > .5) base = mix(vc, vec3(.79,.64,.35), .55); }
@@ -1984,11 +2000,11 @@ const Scene = (() => {
     { const fb = $('viewFlip'); if (fb){ fb.setAttribute('aria-pressed', below); fb.textContent = below ? 'Üstten bak' : 'Alttan bak'; } }
     if (!below){
       gl.bindBuffer(gl.ARRAY_BUFFER, bedBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-      if (darkUI) gl.uniform4f(U('col'), .105,.14,.125,1); else gl.uniform4f(U('col'), .885,.918,.9,1);
+      if (darkUI) gl.uniform4f(U('col'), .12,.13,.15,1); else gl.uniform4f(U('col'), .89,.9,.92,1);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-    if (darkUI) gl.uniform4f(U('col'), .26,.32,.29,1); else gl.uniform4f(U('col'), .7,.76,.73,1);
+    if (darkUI) gl.uniform4f(U('col'), .28,.3,.34,1); else gl.uniform4f(U('col'), .72,.74,.78,1);
     gl.drawArrays(gl.LINES, 0, gridN);
     if (triN){
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -2034,7 +2050,7 @@ const Scene = (() => {
   cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(5, Math.min(5000, cam.dist*(e.deltaY > 0 ? 1.1 : 0.9))); draw(); }, {passive:false});
 
   // ---------- layer preview ----------
-  const COL = {outer:'#f28c28', inner:'#3fbf5f', sparse:'#d2553f', solid:'#8e6bd8', top:'#4aa8e8', sup:'#2bb5a8', brim:'#8a938f', bg:'#161b19'};
+  const COL = {outer:'#f28c28', inner:'#3fbf5f', sparse:'#d2553f', solid:'#8e6bd8', top:'#4aa8e8', sup:'#2bb5a8', brim:'#8a938f', bg:'#15171b'};
   const pv = $('layerView'), m = pv.getContext('2d');
   const mk = () => document.createElement('canvas').getContext('2d');
   const a = mk(), b = mk(), c = mk(), d = mk();
@@ -2433,6 +2449,14 @@ const Scene = (() => {
     if (cam.ph > 0){ phTop = cam.ph; cam.ph = -0.9; } else cam.ph = phTop > 0 ? phTop : 0.5;
     draw();
   });
+  // accent colour chosen by the user
+  function setAccent(a){
+    if (a === 'blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a;
+    document.querySelectorAll('#accentSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === a));
+    try { localStorage.setItem('baski-tema', a); } catch (e) {}
+  }
+  document.querySelectorAll('#accentSeg button').forEach(b => b.addEventListener('click', () => { setAccent(b.dataset.a); }));
+  setAccent(document.documentElement.dataset.accent || 'blue');
   const TOOLS = {tRot:'rotPanel', tMove:'movePanel', tCut:'cutBox'};
   function setTool(id){
     S.tool = id || null;
