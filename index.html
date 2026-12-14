@@ -128,6 +128,8 @@ canvas{display:block;width:100%}
 #view:active{cursor:grabbing}
 .stage-seg{position:absolute;top:10px;left:10px;width:auto;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px)}
 .stage-seg button{min-height:34px;padding:4px 12px;font-size:13px}
+.stage-flip{position:absolute;top:10px;right:10px;font:500 13px var(--body);min-height:34px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);color:var(--ink);cursor:pointer}
+.stage-flip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .stage-dims{position:absolute;left:12px;bottom:10px;right:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 0 6px var(--stage)}
 .fil span::before{border-radius:50%;width:10px;height:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .layerbar{display:flex;flex-direction:column;gap:6px}
@@ -250,6 +252,7 @@ canvas{display:block;width:100%}
         <button type="button" id="viewModel" aria-pressed="true">Model</button>
         <button type="button" id="viewSliced" aria-pressed="false">Dilimlenmiş</button>
       </div>
+      <button type="button" class="stage-flip" id="viewFlip" aria-pressed="false">Alttan bak</button>
       <div class="stage-dims"><span id="fSize">–</span> · <span id="fVol">–</span> · <span id="fLayers">–</span><span id="fTris" hidden></span></div>
     </div>
     <div class="legend fil" id="filList" hidden></div>
@@ -1273,21 +1276,45 @@ const Core = (() => {
       meters: (printVol + colVol)/2.405/1000, cm3: (printVol + colVol)/1000, layers: N
     };
   }
-  // ===================== supports (schematic) =====================
-  // Coarse voxel picture of the model, overhang contact points, then either straight columns or merging branches.
+  // ===================== supports =====================
+  // Works like a slicer, on a coarse voxel grid:
+  //  1. voxelise the model level by level (even-odd scanlines),
+  //  2. overhang = area of a level that is farther than h/tan(angle) from the level below,
+  //  3. short bridges (both ends resting on the model, up to 10 mm) need no support, as in Bambu Studio,
+  //  4. normal: columns under the overhang down to the bed or the model; tree: branches that avoid the model and merge.
+  function chamfer(src, nx, ny, out){            // distance to the nearest set cell, in cells (3-4 chamfer / 3)
+    const INF = 60000;
+    for (let i=0;i<nx*ny;i++) out[i] = src[i] ? 0 : INF;
+    for (let y=0;y<ny;y++) for (let x=0;x<nx;x++){
+      const i = y*nx + x; let v = out[i]; if (!v) continue;
+      if (x > 0 && out[i-1] + 3 < v) v = out[i-1] + 3;
+      if (y > 0){ const j = i - nx; if (out[j] + 3 < v) v = out[j] + 3; if (x > 0 && out[j-1] + 4 < v) v = out[j-1] + 4; if (x < nx-1 && out[j+1] + 4 < v) v = out[j+1] + 4; }
+      out[i] = v;
+    }
+    for (let y=ny-1;y>=0;y--) for (let x=nx-1;x>=0;x--){
+      const i = y*nx + x; let v = out[i]; if (!v) continue;
+      if (x < nx-1 && out[i+1] + 3 < v) v = out[i+1] + 3;
+      if (y < ny-1){ const j = i + nx; if (out[j] + 3 < v) v = out[j] + 3; if (x < nx-1 && out[j+1] + 4 < v) v = out[j+1] + 4; if (x > 0 && out[j-1] + 4 < v) v = out[j-1] + 4; }
+      out[i] = v;
+    }
+    return out;
+  }
   function supports(pos, size, o){
-    const cosT = o.cosT, H = size[2], cell = Math.min(2.5, Math.max(1, Math.max(size[0], size[1])/110)), dz = cell;
-    const nx = Math.ceil(size[0]/cell) + 4, ny = Math.ceil(size[1]/cell) + 4, nz = Math.max(1, Math.ceil(H/dz));
+    const cosT = o.cosT, ang = Math.acos(Math.max(-1, Math.min(1, cosT))), h = o.h || 0.2, wS = 0.42;
+    const H = size[2], W = Math.max(size[0], size[1]);
+    const cell = Math.min(1.6, Math.max(0.6, W/200));
+    const dz = h*Math.max(1, Math.round(Math.min(1.6, Math.max(0.6, cell))/h));
+    const nx = Math.ceil(size[0]/cell) + 6, ny = Math.ceil(size[1]/cell) + 6, nz = Math.max(1, Math.ceil(H/dz)), NN = nx*ny;
     const x0 = -nx*cell/2, y0 = -ny*cell/2;
-    const occ = new Uint8Array(nx*ny*nz), rows = new Array(nz*ny);
-    const z = [0,0,0], contacts = new Map();
+    // ---- 1. voxels ----
+    const occ = new Uint8Array(NN*nz), rows = new Array(nz*ny), z = [0,0,0];
     let ovArea = 0;
     for (let i=0;i<pos.length;i+=9){
       z[0]=pos[i+2]; z[1]=pos[i+5]; z[2]=pos[i+8];
       const zmin = Math.min(z[0],z[1],z[2]), zmax = Math.max(z[0],z[1],z[2]);
       const ux=pos[i+3]-pos[i],uy=pos[i+4]-pos[i+1],uz=z[1]-z[0], vx=pos[i+6]-pos[i],vy=pos[i+7]-pos[i+1],vz=z[2]-z[0];
-      const nX=uy*vz-uz*vy, nY=uz*vx-ux*vz, nZ=ux*vy-uy*vx, nl = Math.hypot(nX,nY,nZ);
-      // occupancy: outline crossings per coarse level and row
+      const nZ = ux*vy-uy*vx, nl = Math.hypot(uy*vz-uz*vy, uz*vx-ux*vz, nZ);
+      if (nl > 0 && nZ/nl < -cosT && zmin > 0.3) ovArea += -nZ/2;   // for the "may need support" hint
       const l0 = Math.max(0, Math.ceil(zmin/dz - 0.5)), l1 = Math.min(nz-1, Math.floor(zmax/dz - 0.5));
       for (let l=l0;l<=l1;l++){
         const zp = (l+0.5)*dz, s0 = z[0]>zp, s1 = z[1]>zp, s2 = z[2]>zp, c = s0+s1+s2;
@@ -1303,22 +1330,6 @@ const Core = (() => {
           (rows[key] || (rows[key] = [])).push(x);
         }
       }
-      // overhang contact cells
-      if (nl > 0 && nZ/nl < -cosT && zmin > 0.3){
-        ovArea += -nZ/2;
-        const xa = Math.min(pos[i],pos[i+3],pos[i+6]), xb = Math.max(pos[i],pos[i+3],pos[i+6]), ya = Math.min(pos[i+1],pos[i+4],pos[i+7]), yb = Math.max(pos[i+1],pos[i+4],pos[i+7]);
-        const add = (ix, iy, zz) => { if (ix<0||iy<0||ix>=nx||iy>=ny) return; const k = (Math.floor(zz/dz)*ny + iy)*nx + ix; const p = contacts.get(k); if (p === undefined || zz < p) contacts.set(k, zz); };
-        const cxm = (pos[i]+pos[i+3]+pos[i+6])/3, cym = (pos[i+1]+pos[i+4]+pos[i+7])/3;
-        add(Math.floor((cxm-x0)/cell), Math.floor((cym-y0)/cell), (z[0]+z[1]+z[2])/3);
-        const iA = Math.floor((xa-x0)/cell), iB = Math.floor((xb-x0)/cell), jA = Math.floor((ya-y0)/cell), jB = Math.floor((yb-y0)/cell);
-        if ((iB-iA+1)*(jB-jA+1) <= 40000) for (let iy=jA;iy<=jB;iy++) for (let ix=iA;ix<=iB;ix++){
-          const X = x0+(ix+0.5)*cell - pos[i], Y = y0+(iy+0.5)*cell - pos[i+1];
-          const den = ux*vy - uy*vx; if (Math.abs(den) < 1e-12) continue;
-          const a = (X*vy - Y*vx)/den, b = (ux*Y - uy*X)/den;
-          if (a < 0 || b < 0 || a + b > 1) continue;
-          add(ix, iy, z[0] + a*uz + b*vz);
-        }
-      }
     }
     for (let key=0;key<rows.length;key++){
       const xs = rows[key]; if (!xs) continue; xs.sort((a, b) => a - b);
@@ -1328,85 +1339,191 @@ const Core = (() => {
         for (let ix=a;ix<=b;ix++) occ[base+ix] = 1;
       }
     }
-    const at = (ix, iy, l) => ix < 0 || iy < 0 || ix >= nx || iy >= ny ? 0 : occ[(l*ny+iy)*nx+ix];
-    const cols = [];                       // x, y, zBottom, zTop
-    let n = 0;
-    for (const [k, zt] of contacts){
-      if (++n > 60000) break;
-      const ix = k % nx, iy = Math.floor(k/nx) % ny;
-      let l = Math.floor((zt - 0.3*dz)/dz), zb = 0;
-      if (l < 0) continue;
-      if (at(ix, iy, l)) l--;                                   // the overhanging body itself
-      let free = 0;
-      for (; l >= 0; l--){ if (at(ix, iy, l)){ zb = (l+1)*dz; break; } free++; }
-      if (zt - zb < 0.6 || free === 0) continue;
-      cols.push(x0+(ix+0.5)*cell, y0+(iy+0.5)*cell, zb, zt - 0.2);
+    const lvl = l => occ.subarray(l*NN, (l+1)*NN);
+    // ---- 2./3. overhangs that need support ----
+    const reach = 3*dz/Math.tan(Math.max(0.05, ang))/cell;        // self-supporting step, in chamfer units
+    const maxBridge = 10/cell, need = new Uint8Array(NN*nz);
+    const dPrev = new Uint16Array(NN), comp = new Int32Array(NN), stack = new Int32Array(NN);
+    let needCells = 0;
+    for (let l=1;l<nz;l++){
+      const A = lvl(l), B = lvl(l-1); chamfer(B, nx, ny, dPrev);
+      const ov = new Uint8Array(NN); let any = false;
+      for (let i=0;i<NN;i++) if (A[i] && dPrev[i] > reach){ ov[i] = 1; any = true; }
+      if (!any) continue;
+      comp.fill(-1);
+      for (let s0=0;s0<NN;s0++){
+        if (!ov[s0] || comp[s0] >= 0) continue;
+        let sp = 0, n = 0; stack[sp++] = s0; comp[s0] = s0; const cellsC = [];
+        while (sp){ const c = stack[--sp]; cellsC.push(c); n++;
+          const cx = c % nx, cy = (c/nx)|0;
+          if (cx > 0 && ov[c-1] && comp[c-1] < 0){ comp[c-1] = s0; stack[sp++] = c-1; }
+          if (cx < nx-1 && ov[c+1] && comp[c+1] < 0){ comp[c+1] = s0; stack[sp++] = c+1; }
+          if (cy > 0 && ov[c-nx] && comp[c-nx] < 0){ comp[c-nx] = s0; stack[sp++] = c-nx; }
+          if (cy < ny-1 && ov[c+nx] && comp[c+nx] < 0){ comp[c+nx] = s0; stack[sp++] = c+nx; } }
+        if (n*cell*cell < 2) continue;                              // tiny overhangs are ignored (as Bambu does)
+        // bridge test: along some direction, both ends of nearly every run land on model resting on the level below
+        let bridge = false;
+        for (const [ddx, ddy] of [[1,0],[0,1],[1,1],[1,-1]]){
+          let okN = 0;
+          for (const c of cellsC){
+            const cx = c % nx, cy = (c/nx)|0; let len = 1, endsOk = 0;
+            for (const sg of [1,-1]){
+              let x = cx, y = cy, k = 0;
+              for (;;){ x += sg*ddx; y += sg*ddy; k++;
+                if (x < 0 || y < 0 || x >= nx || y >= ny){ break; }
+                const j = y*nx + x;
+                if (ov[j] && comp[j] === s0){ if (k > maxBridge) break; continue; }
+                if (A[j] && !ov[j]) endsOk++;
+                break; }
+              len += k - 1;
+            }
+            if (endsOk === 2 && len*cell*(ddx && ddy ? 1.414 : 1) <= 10.5) okN++;
+          }
+          if (okN >= 0.9*n){ bridge = true; break; }
+        }
+        if (bridge) continue;
+        const N = need.subarray(l*NN, (l+1)*NN);
+        for (const c of cellsC){ N[c] = 1; needCells++; }
+      }
     }
-    const out = {type:o.type, cell, cols:new Float32Array(cols), branches:null, ovArea, vol:0, intVol:0, moves:0, intMoves:0, layers:0, mesh:null};
-    const nC = cols.length/4, h = o.h || 0.2, wS = 0.42;
-    if (!nC) { out.mesh = new Float32Array(0); return out; }
-    let zTopMax = 0, zBotMin = 1e9;
-    for (let q=0;q<nC;q++){ if (cols[4*q+3] > zTopMax) zTopMax = cols[4*q+3]; if (cols[4*q+2] < zBotMin) zBotMin = cols[4*q+2]; }
-    out.layers = Math.ceil((zTopMax - zBotMin)/h);
-    out.intVol = nC*cell*cell*2*h*0.8; out.intMoves = nC*2*cell/0.5/6;
-    const tri = [];
+    const out = {type:o.type, cell, cols:new Float32Array(0), branches:null, ovArea, vol:0, intVol:0, moves:0, intMoves:0, layers:0, mesh:new Float32Array(0)};
+    if (!needCells) return out;
+    out.intVol = needCells*cell*cell*2*h*0.8; out.intMoves = needCells*cell/0.5/6;
+    const tri = [], gap = 1;                                         // tips start on the level under the overhang
     if (o.type !== 'tree'){
-      const dens = wS/2.5;
-      for (let q=0;q<nC;q++){
-        const x = cols[4*q], y = cols[4*q+1], zb = cols[4*q+2], zt = cols[4*q+3], hh = zt - zb, e = cell/2;
-        out.vol += cell*cell*hh*dens; out.moves += hh/h*cell/2.5/3;
-        const c8 = [[x-e,y-e],[x+e,y-e],[x+e,y+e],[x-e,y+e]];
-        for (let f=0;f<4;f++){ const a = c8[f], b = c8[(f+1)%4]; tri.push(a[0],a[1],zb, b[0],b[1],zb, b[0],b[1],zt, a[0],a[1],zb, b[0],b[1],zt, a[0],a[1],zt); }
-        tri.push(c8[0][0],c8[0][1],zt, c8[1][0],c8[1][1],zt, c8[2][0],c8[2][1],zt, c8[0][0],c8[0][1],zt, c8[2][0],c8[2][1],zt, c8[3][0],c8[3][1],zt);
-      }
-    } else {
-      // tips: one per ~5 mm bucket, then walk down level by level, pulling neighbours together
-      const tips = new Map();
-      for (let q=0;q<nC;q++){ const key = Math.floor(cols[4*q]/5)*4001 + Math.floor(cols[4*q+1]/5)*17 + Math.floor(cols[4*q+3]/dz)*1e7; if (!tips.has(key)) tips.set(key, q); }
-      const byLevel = new Map(); let cnt = 0;
-      for (const q of tips.values()){ if (++cnt > 500) break; const l = Math.max(0, Math.floor(cols[4*q+3]/dz)); (byLevel.get(l) || byLevel.set(l, []).get(l)).push(q); }
-      let nodes = []; const br = [];
-      const step = dz, rTip = 0.5, rMax = 4;
+      // ---- 4a. normal: carry the overhang down until it meets the model or the bed ----
+      const sup = new Uint8Array(NN*nz); let cur = new Uint8Array(NN);
       for (let l=nz-1;l>=0;l--){
-        const add = byLevel.get(l); if (add) for (const q of add) nodes.push({x:cols[4*q], y:cols[4*q+1], z:cols[4*q+3], r:rTip, alive:true});
-        if (!nodes.length) continue;
-        const zN = l*dz;
-        for (const a of nodes){
-          if (a.z <= zN + 1e-6) continue;
-          let best = null, bd = 18;
-          for (const b of nodes){ if (b === a || !b.alive) continue; const d = Math.hypot(b.x-a.x, b.y-a.y); if (d < bd){ bd = d; best = b; } }
-          let tx = a.x, ty = a.y;
-          if (best && bd > 1e-6){ const mv = Math.min(step, bd/2); tx += (best.x-a.x)/bd*mv; ty += (best.y-a.y)/bd*mv; }
-          const free = (X, Y) => l === 0 ? true : !at(Math.floor((X-x0)/cell), Math.floor((Y-y0)/cell), l-1) || false;
-          const freeHere = (X, Y) => !at(Math.floor((X-x0)/cell), Math.floor((Y-y0)/cell), Math.max(0, l-1));
-          let ok = freeHere(tx, ty);
-          if (!ok && freeHere(a.x, a.y)){ tx = a.x; ty = a.y; ok = true; }
-          if (!ok){ for (let d=0;d<8 && !ok;d++){ const X = a.x + Math.cos(d*Math.PI/4)*cell*1.5, Y = a.y + Math.sin(d*Math.PI/4)*cell*1.5; if (freeHere(X, Y)){ tx = X; ty = Y; ok = true; } } }
-          const r2 = Math.min(rMax, a.r + (a.z - zN)*0.05 + 0.02);
-          if (!ok && l > 0){ a.alive = false; a.done = true; continue; }
-          br.push(a.x, a.y, a.z, a.r, tx, ty, zN, r2);
-          a.x = tx; a.y = ty; a.z = zN; a.r = r2;
+        const A = lvl(l), N = need.subarray(l*NN, (l+1)*NN), S = sup.subarray(l*NN, (l+1)*NN), next = new Uint8Array(NN);
+        for (let i=0;i<NN;i++){
+          const go = cur[i] && !A[i];
+          if (go) S[i] = 1;
+          next[i] = go || N[i] ? 1 : 0;
         }
-        // merge
-        for (let p=0;p<nodes.length;p++){ const a = nodes[p]; if (!a.alive) continue;
-          for (let q=p+1;q<nodes.length;q++){ const b = nodes[q]; if (!b.alive) continue;
-            if (Math.hypot(a.x-b.x, a.y-b.y) < Math.max(1.2, (a.r+b.r)*0.6)){ a.x = (a.x+b.x)/2; a.y = (a.y+b.y)/2; a.r = Math.min(rMax, Math.sqrt(a.r*a.r + b.r*b.r)); b.alive = false; } } }
-        nodes = nodes.filter(a => a.alive);
+        cur = next;
       }
-      out.branches = new Float32Array(br);
-      const S = 8;
-      for (let q=0;q<br.length;q+=8){
-        const hgt = br[q+2]-br[q+6], ra = (br[q+3]+br[q+7])/2, len = Math.hypot(br[q+4]-br[q], br[q+5]-br[q+1], hgt);
-        out.vol += len*2*Math.PI*ra*wS*(ra > 2.5 ? 1.5 : 1.15); out.moves += hgt/h*3;
-        for (let f=0;f<S;f++){
-          const a0 = f*2*Math.PI/S, a1 = (f+1)*2*Math.PI/S;
-          const p = (k, an) => [br[q+k]+Math.cos(an)*br[q+k+3], br[q+k+1]+Math.sin(an)*br[q+k+3], br[q+k+2]];
-          const A = p(0,a0), B = p(0,a1), C = p(4,a1), D = p(4,a0);
-          tri.push(...A, ...D, ...C, ...A, ...C, ...B);
+      const dens = wS/2.5, cols = [];
+      let zTop = 0, zBot = 1e9;
+      for (let iy=0;iy<ny;iy++) for (let ix=0;ix<nx;ix++){
+        const i = iy*nx + ix; let l = 0;
+        while (l < nz){
+          if (!sup[l*NN+i]){ l++; continue; }
+          let e = l; while (e < nz && sup[e*NN+i]) e++;
+          const zb = l*dz, zt = e*dz, x = x0+(ix+0.5)*cell, y = y0+(iy+0.5)*cell;
+          cols.push(x, y, zb, zt); out.vol += cell*cell*(zt-zb)*dens; out.moves += (zt-zb)/h*cell/2.5/3;
+          if (zt > zTop) zTop = zt; if (zb < zBot) zBot = zb;
+          tri.push(x-cell/2,y-cell/2,zt, x+cell/2,y-cell/2,zt, x+cell/2,y+cell/2,zt, x-cell/2,y-cell/2,zt, x+cell/2,y+cell/2,zt, x-cell/2,y+cell/2,zt);
+          l = e;
         }
       }
-      out.vol *= 0.8;
+      // side walls: only where the support area has an edge on that level
+      for (let l=0;l<nz;l++){
+        const S = sup.subarray(l*NN, (l+1)*NN), za = l*dz, zb2 = (l+1)*dz;
+        for (let iy=0;iy<ny;iy++){
+          for (const dir of [-1, 1]){                      // edges facing -y / +y, merged along x
+            let run = -1;
+            for (let ix=0;ix<=nx;ix++){
+              const i = iy*nx + ix, on = ix < nx && S[i] && !(iy+dir >= 0 && iy+dir < ny && S[i+dir*nx]);
+              if (on && run < 0) run = ix;
+              if (!on && run >= 0){ const y = y0 + (iy + (dir > 0 ? 1 : 0))*cell, xa = x0 + run*cell, xb = x0 + ix*cell;
+                tri.push(xa,y,za, xb,y,za, xb,y,zb2, xa,y,za, xb,y,zb2, xa,y,zb2); run = -1; }
+            }
+          }
+        }
+        for (let ix=0;ix<nx;ix++){
+          for (const dir of [-1, 1]){
+            let run = -1;
+            for (let iy=0;iy<=ny;iy++){
+              const i = iy*nx + ix, on = iy < ny && S[i] && !(ix+dir >= 0 && ix+dir < nx && S[i+dir]);
+              if (on && run < 0) run = iy;
+              if (!on && run >= 0){ const x = x0 + (ix + (dir > 0 ? 1 : 0))*cell, ya = y0 + run*cell, yb = y0 + iy*cell;
+                tri.push(x,ya,za, x,yb,za, x,yb,zb2, x,ya,za, x,yb,zb2, x,ya,zb2); run = -1; }
+            }
+          }
+        }
+      }
+      out.cols = new Float32Array(cols); out.layers = zTop > zBot ? Math.ceil((zTop - zBot)/h) : 0;
+      out.mesh = new Float32Array(tri);
+      return out;
     }
+    // ---- 4b. tree: tips under the overhang, branches walk down, avoid the model, merge, land on bed or model ----
+    const dist = new Uint16Array(NN*nz); const tmp = new Uint16Array(NN);
+    for (let l=0;l<nz;l++){ chamfer(lvl(l), nx, ny, tmp); dist.set(tmp, l*NN); }
+    const clear = (x, y, l, r) => {                     // free space at (x,y) on level l, at least r mm from the model
+      const ix = Math.floor((x-x0)/cell), iy = Math.floor((y-y0)/cell);
+      if (ix < 0 || iy < 0 || ix >= nx || iy >= ny) return true;
+      return dist[l*NN + iy*nx + ix]*cell/3 >= r;
+    };
+    const solid = (x, y, l) => { const ix = Math.floor((x-x0)/cell), iy = Math.floor((y-y0)/cell);
+      return ix >= 0 && iy >= 0 && ix < nx && iy < ny && occ[l*NN + iy*nx + ix] === 1; };
+    // tips: one per 4 mm square and 2 mm of height
+    const tipKey = new Set(), tipsBy = new Map(); let nTips = 0;
+    const tStep = 5;
+    for (let l=nz-1;l>=1 && nTips < 1500;l--){
+      const N = need.subarray(l*NN, (l+1)*NN);
+      for (let i=0;i<NN && nTips < 1500;i++){
+        if (!N[i]) continue;
+        const x = x0 + (i % nx + 0.5)*cell, y = y0 + (((i/nx)|0) + 0.5)*cell;
+        const key = Math.floor(x/tStep)*100003 + Math.floor(y/tStep)*101 + Math.floor(l*dz/8);
+        if (tipKey.has(key)) continue; tipKey.add(key);
+        // skip if another tip is right above or below within 2 levels
+        (tipsBy.get(l) || tipsBy.set(l, []).get(l)).push({x, y}); nTips++;
+      }
+    }
+    const br = [], rTip = 0.6, rMax = 5, maxMove = dz*Math.tan(40*Math.PI/180), clr = 0.8;
+    let nodes = [];
+    for (let l=nz-1;l>=0;l--){
+      const add = tipsBy.get(l + gap);                   // the tip starts one gap below the overhang
+      if (add) for (const t of add) nodes.push({x:t.x, y:t.y, z:(l + gap)*dz - 0.2, r:rTip, alive:true});
+      if (!nodes.length) continue;
+      const zN = l*dz;
+      for (const a of nodes){
+        if (!a.alive || a.z <= zN + 1e-6) continue;
+        // pull toward the nearest other branch to merge
+        let best = null, bd = 16;
+        for (const b of nodes){ if (b === a || !b.alive) continue; const d = Math.hypot(b.x-a.x, b.y-a.y); if (d < bd){ bd = d; best = b; } }
+        let dx = 0, dy = 0;
+        if (best && bd > 1e-6){ const mv = Math.min(maxMove, bd/2); dx = (best.x-a.x)/bd*mv; dy = (best.y-a.y)/bd*mv; }
+        const rr = a.r + clr;
+        let tx = a.x + dx, ty = a.y + dy, ok = clear(tx, ty, l, rr);
+        if (!ok && clear(a.x, a.y, l, rr)){ tx = a.x; ty = a.y; ok = true; }
+        if (!ok){                                        // step sideways away from the model
+          let bestS = -1;
+          for (let d=0;d<16;d++){
+            const X = a.x + Math.cos(d*Math.PI/8)*maxMove, Y = a.y + Math.sin(d*Math.PI/8)*maxMove;
+            if (!clear(X, Y, l, rr)) continue;
+            const sc = -Math.hypot(X - (a.x+dx), Y - (a.y+dy));
+            if (bestS < 0 || sc > bestS){ bestS = sc; tx = X; ty = Y; ok = true; }
+          }
+        }
+        if (!ok){
+          if (solid(a.x, a.y, l)){ a.alive = false; continue; }   // rests on the model just below
+          tx = a.x; ty = a.y;                                       // tight spot: keep going straight down
+        }
+        if (solid(tx, ty, l)){ a.alive = false; continue; }
+        const r2 = Math.min(rMax, a.r + (a.z - zN)*0.045);
+        br.push(a.x, a.y, a.z, a.r, tx, ty, zN, r2);
+        a.x = tx; a.y = ty; a.z = zN; a.r = r2;
+      }
+      for (let p=0;p<nodes.length;p++){ const a = nodes[p]; if (!a.alive) continue;
+        for (let q=p+1;q<nodes.length;q++){ const b = nodes[q]; if (!b.alive || Math.abs(a.z - b.z) > 1e-6) continue;
+          if (Math.hypot(a.x-b.x, a.y-b.y) < Math.max(1.5, (a.r+b.r)*0.7)){ a.r = Math.min(rMax, Math.sqrt(a.r*a.r + b.r*b.r)); b.alive = false; } } }
+      nodes = nodes.filter(a => a.alive);
+    }
+    out.branches = new Float32Array(br);
+    let zTop = 0, zBot = 1e9; const S8 = 8;
+    for (let q=0;q<br.length;q+=8){
+      const hgt = br[q+2]-br[q+6], ra = (br[q+3]+br[q+7])/2, len = Math.hypot(br[q+4]-br[q], br[q+5]-br[q+1], hgt);
+      if (br[q+2] > zTop) zTop = br[q+2]; if (br[q+6] < zBot) zBot = br[q+6];
+      out.vol += len*2*Math.PI*ra*wS*(ra > 2.5 ? 1.5 : 1.15); out.moves += hgt/h*3;
+      for (let f=0;f<S8;f++){
+        const a0 = f*2*Math.PI/S8, a1 = (f+1)*2*Math.PI/S8;
+        const p = (k, an) => [br[q+k]+Math.cos(an)*br[q+k+3], br[q+k+1]+Math.sin(an)*br[q+k+3], br[q+k+2]];
+        const A = p(0,a0), B = p(0,a1), C = p(4,a1), D = p(4,a0);
+        tri.push(...A, ...D, ...C, ...A, ...C, ...B);
+      }
+    }
+    out.vol *= 1.55; out.layers = zTop > zBot ? Math.ceil((zTop - zBot)/h) : 0;
     out.mesh = new Float32Array(tri);
     return out;
   }
@@ -1863,9 +1980,13 @@ const Scene = (() => {
     gl.enableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.vertexAttrib1f(1, 0);
     const darkUI = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     gl.uniform1i(U('kind'), 2);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bedBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-    if (darkUI) gl.uniform4f(U('col'), .105,.14,.125,1); else gl.uniform4f(U('col'), .885,.918,.9,1);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const below = ez < 0;            // looking from under the bed: no plate, so the bottom of the print shows
+    { const fb = $('viewFlip'); if (fb){ fb.setAttribute('aria-pressed', below); fb.textContent = below ? 'Üstten bak' : 'Alttan bak'; } }
+    if (!below){
+      gl.bindBuffer(gl.ARRAY_BUFFER, bedBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      if (darkUI) gl.uniform4f(U('col'), .105,.14,.125,1); else gl.uniform4f(U('col'), .885,.918,.9,1);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     if (darkUI) gl.uniform4f(U('col'), .26,.32,.29,1); else gl.uniform4f(U('col'), .7,.76,.73,1);
     gl.drawArrays(gl.LINES, 0, gridN);
@@ -1902,7 +2023,7 @@ const Scene = (() => {
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return;
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap = null;
-    if (pts.size === 1){ cam.th -= (e.clientX-p[0])*0.01; cam.ph = Math.max(-0.2, Math.min(1.5, cam.ph + (e.clientY-p[1])*0.01)); }
+    if (pts.size === 1){ cam.th -= (e.clientX-p[0])*0.01; cam.ph = Math.max(-1.5, Math.min(1.5, cam.ph + (e.clientY-p[1])*0.01)); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2){ const a = [...pts.values()], d = Math.hypot(a[0][0]-a[1][0], a[0][1]-a[1][1]);
       if (pinch) cam.dist = Math.max(5, Math.min(5000, cam.dist*pinch/d)); pinch = d; }
@@ -2306,6 +2427,12 @@ const Scene = (() => {
     if ($('sPrinter').value === b.dataset.p) return;
     $('sPrinter').value = b.dataset.p; $('sPrinter').dispatchEvent(new Event('change'));
   }));
+  // view from under the bed, to see the bottom of the print
+  let phTop = 0.5;
+  $('viewFlip').addEventListener('click', () => {
+    if (cam.ph > 0){ phTop = cam.ph; cam.ph = -0.9; } else cam.ph = phTop > 0 ? phTop : 0.5;
+    draw();
+  });
   const TOOLS = {tRot:'rotPanel', tMove:'movePanel', tCut:'cutBox'};
   function setTool(id){
     S.tool = id || null;
