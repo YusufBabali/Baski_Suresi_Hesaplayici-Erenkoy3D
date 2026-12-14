@@ -29,16 +29,25 @@
 :root[data-accent="green"]{--accent:#0a7d50}
 :root[data-accent="graphite"]{--accent:#3b414b}
 @media (prefers-color-scheme: dark){
-  :root{
+  :root:not([data-theme="light"]){
     --bg:#0f1115; --surface:#171a20; --surface-2:#1e222a; --ink:#e7e9ee; --muted:#9aa1ad; --line:#2a2f38;
     --accent:#5b8cff; --accent-ink:#0b0d12; --warn:#f0b35a; --warn-bg:#30240e; --danger:#ff8a80;
     --stage:#12151a; --shadow:none; color-scheme:dark;
   }
-  :root[data-accent="orange"]{--accent:#ff8a3d}
-  :root[data-accent="purple"]{--accent:#a48bff}
-  :root[data-accent="green"]{--accent:#45c48d}
-  :root[data-accent="graphite"]{--accent:#c9ced6}
+  :root:not([data-theme="light"])[data-accent="orange"]{--accent:#ff8a3d}
+  :root:not([data-theme="light"])[data-accent="purple"]{--accent:#a48bff}
+  :root:not([data-theme="light"])[data-accent="green"]{--accent:#45c48d}
+  :root:not([data-theme="light"])[data-accent="graphite"]{--accent:#c9ced6}
 }
+:root[data-theme="dark"]{
+    --bg:#0f1115; --surface:#171a20; --surface-2:#1e222a; --ink:#e7e9ee; --muted:#9aa1ad; --line:#2a2f38;
+    --accent:#5b8cff; --accent-ink:#0b0d12; --warn:#f0b35a; --warn-bg:#30240e; --danger:#ff8a80;
+    --stage:#12151a; --shadow:none; color-scheme:dark;
+  }
+  :root[data-theme="dark"][data-accent="orange"]{--accent:#ff8a3d}
+  :root[data-theme="dark"][data-accent="purple"]{--accent:#a48bff}
+  :root[data-theme="dark"][data-accent="green"]{--accent:#45c48d}
+  :root[data-theme="dark"][data-accent="graphite"]{--accent:#c9ced6}
 :root{
   --accent-soft:color-mix(in srgb, var(--accent) 13%, var(--surface));
   --seg2:color-mix(in srgb, var(--accent) 62%, var(--surface));
@@ -135,6 +144,14 @@ canvas{display:block;width:100%}
 .swatches{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
 .swatches button{display:flex;align-items:center;justify-content:center;gap:6px}
 .swatches i{width:12px;height:12px;border-radius:50%;flex:none}
+.top{position:relative}
+.themebtn{position:absolute;top:4px;right:2px;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.themebtn svg{width:20px;height:20px}
+.themebtn .i-sun{display:none}
+:root[data-theme="dark"] .themebtn .i-sun{display:block} :root[data-theme="dark"] .themebtn .i-moon{display:none}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .themebtn .i-sun{display:block} :root:not([data-theme="light"]) .themebtn .i-moon{display:none} }
+.brand{padding-right:52px}
+@media (min-width:980px){ .themebtn{position:static;order:3} .brand{padding-right:0} }
 .stage-flip{position:absolute;top:10px;right:10px;font:500 13px var(--body);min-height:34px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);color:var(--ink);cursor:pointer}
 .stage-flip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .stage-dims{position:absolute;left:12px;bottom:10px;right:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 0 6px var(--stage)}
@@ -189,7 +206,7 @@ canvas{display:block;width:100%}
 }
 @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
 </style>
-<script>try{const a=localStorage.getItem("baski-tema");if(a&&a!=="blue")document.documentElement.dataset.accent=a;}catch(e){}</script>
+<script>try{const t=localStorage.getItem("baski-mod");if(t)document.documentElement.dataset.theme=t;const a=localStorage.getItem("baski-tema");if(a&&a!=="blue")document.documentElement.dataset.accent=a;}catch(e){}</script>
 </head>
 <body>
 <main class="app">
@@ -205,6 +222,10 @@ canvas{display:block;width:100%}
         <p class="sub">Dosyan cihazından çıkmaz, hesap burada yapılır.</p>
       </div>
     </div>
+    <button type="button" class="themebtn" id="themeBtn" aria-label="Karanlık moda geç">
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+    </button>
     <div class="machine">
       <span class="eyebrow" id="machineLabel">Makineniz</span>
       <div class="seg" id="machineSeg" role="group" aria-labelledby="machineLabel">
@@ -2449,6 +2470,16 @@ const Scene = (() => {
     if (cam.ph > 0){ phTop = cam.ph; cam.ph = -0.9; } else cam.ph = phTop > 0 ? phTop : 0.5;
     draw();
   });
+  // light / dark switch (starts from the phone's setting until the user picks one)
+  const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  function syncThemeBtn(){ $('themeBtn').setAttribute('aria-label', isDark() ? 'Aydınlık moda geç' : 'Karanlık moda geç');
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = isDark() ? '#0f1115' : '#f3f4f6'; }); }
+  $('themeBtn').addEventListener('click', () => {
+    const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('baski-mod', t); } catch (e) {}
+    syncThemeBtn(); draw(); queueLayer();
+  });
+  syncThemeBtn();
   // accent colour chosen by the user
   function setAccent(a){
     if (a === 'blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a;
