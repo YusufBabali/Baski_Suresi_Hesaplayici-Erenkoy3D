@@ -1,5 +1,5 @@
 {
-  "name": "Baskı Süresi",
+  "name": "Baskı Süresi Hesaplayıcı",
   "short_name": "Baskı Süresi",
   "start_url": "./",
   "scope": "./",
@@ -7,7 +7,16 @@
   "background_color": "#0f1115",
   "theme_color": "#0f1115",
   "icons": [
-    {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
-  ]
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "description": "3D baskı süresi ve filament hesaplayıcı. Erenköy 3D tarafından yapıldı."
 }

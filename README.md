@@ -1,8 +1,8 @@
-# BambuLab_A1_Slicer
+# Baskı Süresi Hesaplayıcı
 
-Telefonda STL, 3MF veya OBJ dosyası açıp baskının ne kadar süreceğini ve kaç gram filament harcayacağını gösteren kişisel web uygulaması.
+Telefonda STL, 3MF veya OBJ dosyası açıp baskının ne kadar süreceğini ve kaç gram filament harcayacağını gösteren web uygulaması.
 
-Uygulama adresi: https://yusufbabali.github.io/BambuLab_A1_Slicer/
+[Erenköy 3D](https://www.instagram.com/erenkoy3d/) tarafından yapıldı · [Google Haritalar](https://maps.app.goo.gl/nwiLcNTHxrqzJYYJ9)
 
 ## Desteklenen makineler
 
@@ -12,7 +12,7 @@ Uygulama adresi: https://yusufbabali.github.io/BambuLab_A1_Slicer/
 ## Neler yapılabilir
 
 - Hazır ayar, filament, dolgu, duvar sayısı ve destek ayarları seçilebilir.
-- Model ve dilimlenmiş görünüm katman katman incelenebilir, destekler gösterilip gizlenebilir.
+- Model ve dilimlenmiş görünüm katman katman incelenebilir, destekler gösterilip gizlenebilir, baskıya alttan bakılabilir.
 - Renkli ve çok tablalı 3MF projeleri okunur.
 - Parçalar seçilip silinebilir, döndürülebilir, taşınabilir, kesilebilir ve ayrılabilir.
 - Dilimleyiciden alınan gerçek süre kaydedilip tahmin buna göre düzeltilebilir.

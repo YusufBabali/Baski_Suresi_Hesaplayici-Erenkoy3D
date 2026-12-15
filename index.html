@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Baskı Süresi</title>
+<title>Baskı Süresi Hesaplayıcı</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Baskı Süresi">
+<meta name="description" content="3D baskı süresi ve filament hesaplayıcı. Erenköy 3D tarafından yapıldı.">
 <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -152,6 +153,14 @@ canvas{display:block;width:100%}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .themebtn .i-sun{display:block} :root:not([data-theme="light"]) .themebtn .i-moon{display:none} }
 .brand{padding-right:52px}
 @media (min-width:980px){ .themebtn{position:static;order:3} .brand{padding-right:0} }
+.sub a{color:inherit;font-weight:600;text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--muted) 45%,transparent)}
+.order{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border-top:1px solid var(--line);padding-top:10px;margin-top:-2px}
+.linkbtn{display:inline-flex;align-items:center;gap:7px;font:500 13.5px var(--body);color:var(--muted);background:none;border:0;padding:6px 0;min-height:36px;cursor:pointer}
+.linkbtn:hover{color:var(--ink)} .linkbtn svg{width:16px;height:16px}
+.foot{display:flex;flex-direction:column;gap:8px;align-items:center}
+.brandfoot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 16px;font-size:13px;color:var(--ink)}
+.flink{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;min-height:36px}
+.flink:hover{color:var(--ink)} .flink svg{width:16px;height:16px}
 .stage-flip{position:absolute;top:10px;right:10px;font:500 13px var(--body);min-height:34px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(6px);color:var(--ink);cursor:pointer}
 .stage-flip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .stage-dims{position:absolute;left:12px;bottom:10px;right:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 0 6px var(--stage)}
@@ -218,8 +227,8 @@ canvas{display:block;width:100%}
         <rect x="12" y="7" width="12" height="7" rx="2.5" fill="var(--accent)" opacity=".45"/>
       </svg>
       <div>
-        <h1>Baskı Süresi</h1>
-        <p class="sub">Dosyan cihazından çıkmaz, hesap burada yapılır.</p>
+        <h1>Baskı Süresi Hesaplayıcı</h1>
+        <p class="sub"><a href="https://www.instagram.com/erenkoy3d/" target="_blank" rel="noopener">Erenköy 3D</a> tarafından yapıldı</p>
       </div>
     </div>
     <button type="button" class="themebtn" id="themeBtn" aria-label="Karanlık moda geç">
@@ -271,6 +280,7 @@ canvas{display:block;width:100%}
       <div class="legend" id="legend"></div>
     </div>
     <div class="note" id="gramSplit"></div>
+    <div class="order"><button type="button" class="linkbtn" id="orderBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>Bu parçayı Erenköy 3D'de bastır</button><span class="note" id="orderNote" hidden></span></div>
     <div class="alert" id="warn" hidden></div>
   </section>
 
@@ -460,7 +470,12 @@ canvas{display:block;width:100%}
     </details>
   </section>
 
-  <footer class="foot" id="footNote">Süreler tahmindir. A1 için Bambu Studio, U1 için OrcaSlicer profilleri kullanılır.</footer>
+  <footer class="foot">
+    <div class="brandfoot"><b>Erenköy 3D</b>
+      <a class="flink" href="https://www.instagram.com/erenkoy3d/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>Instagram</a>
+      <a class="flink" href="https://maps.app.goo.gl/nwiLcNTHxrqzJYYJ9" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>Google Haritalar</a></div>
+    <p id="footNote">Süreler tahmindir. A1 için Bambu Studio, U1 için OrcaSlicer profilleri kullanılır. Dosyan cihazından çıkmaz, hesap burada yapılır.</p>
+  </footer>
 </main>
 
 <script>
@@ -2480,6 +2495,14 @@ const Scene = (() => {
     syncThemeBtn(); draw(); queueLayer();
   });
   syncThemeBtn();
+  // "print it at Erenköy 3D": copy a short summary, then open an Instagram message
+  $('orderBtn').addEventListener('click', async () => {
+    const msg = `Merhaba, "${S.fileName || 'parça'}" dosyasını bastırmak istiyorum. ${printer().name} ile tahmini süre ${$('time').textContent.replace(/\s+/g,' ').trim()}, yaklaşık ${$('grams').textContent} g.`;
+    let copied = false; try { await navigator.clipboard.writeText(msg); copied = true; } catch (e) {}
+    $('orderNote').hidden = false;
+    $('orderNote').textContent = copied ? 'Mesaj kopyalandı, Instagram\'da yapıştırıp dosyayı ekleyebilirsin.' : 'Instagram açılıyor, dosyayı mesajla gönderebilirsin.';
+    window.open('https://ig.me/m/erenkoy3d', '_blank', 'noopener');
+  });
   // accent colour chosen by the user
   function setAccent(a){
     if (a === 'blue') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a;
